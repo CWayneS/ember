@@ -1,0 +1,37 @@
+# The Info tab's Book section for John. Draft: see ../README.md.
+book = 43
+name = "John"
+reviewed = ""
+
+header_date = "c. AD 85–95"
+header_author = "traditionally John the apostle"
+
+author = "Traditionally John the apostle, the son of Zebedee. The book doesn’t name its author; it says it comes from “the disciple whom Jesus loved” (21:20–24)."
+date = "Usually dated about AD 85–95, late in the first century."
+disputed = """
+Who the beloved disciple was is debated. Early church writers, from Irenaeus (about AD 180), name John the apostle. Many modern scholars think he was another disciple, or that a circle of his followers finished the book (21:24: “we know that his testimony is true”). Some date it before AD 70.
+"""
+written_to = "Not stated; early tradition places John at Ephesus. It was written so that its readers would believe and have life (20:31)."
+setting = "Jesus’ ministry in Galilee and, far more than in the other Gospels, in Jerusalem and Judea at the Jewish feasts. Three Passovers are named (2:13, 6:4, 11:55)."
+purpose = """
+“But these are written, that ye might believe that Jesus is the Christ, the Son of God; and that believing ye might have life through his name” (20:31).
+"""
+summary = """
+John opens with the Word who was with God and was God, and who became flesh (1:1–14). Signs, from water turned into wine at Cana (2) to the raising of Lazarus (11), show Jesus’ glory, and conversations and discourses explain them, among them the “I am” sayings: the bread of life, the light of the world, the good shepherd. Belief and unbelief divide those who hear him. In the upper room Jesus washes his disciples’ feet and prepares them for his going, promising the Comforter, the Holy Spirit (13–17). The book ends with his arrest, crucifixion and resurrection, and his appearances to Mary Magdalene, to Thomas, and to Peter and the others by the sea of Tiberias (18–21).
+"""
+themes = [
+  "The Word made flesh",
+  "Jesus, the Son sent by the Father",
+  "Signs and belief",
+  "Eternal life",
+  "Light and darkness",
+  "Love, and the coming of the Spirit",
+]
+
+outline = [
+  { chapters = "1", title = "The Word made flesh; the first disciples" },
+  { chapters = "2-12", title = "Signs and teaching: Jesus reveals his glory" },
+  { chapters = "13-17", title = "The upper room" },
+  { chapters = "18-20", title = "Arrest, crucifixion and resurrection" },
+  { chapters = "21", title = "By the sea of Tiberias" },
+]

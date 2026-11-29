@@ -866,12 +866,14 @@ def scenario_info(app):
 
     # First load: nothing selected is the chapter level.
     p.wait_for_selector('#info-tab .info-summary-text', timeout=30_000)
+    p.wait_for_selector('#info-tab details[data-section="book"] .info-review-state', state='attached', timeout=30_000)
     st = info_state(p)
     check(st['order'] == ['translation', 'book', 'chapter'], f"three sections in order ({st['order']})")
     check(open_sections(st) == ['chapter'] and st['level'] == 'chapter', f"first load opens Chapter only ({open_sections(st)}, {st['level']})")
     t, b, c = (st['sections'][n] for n in ('translation', 'book', 'chapter'))
     check((t['title'], t['summary']) == ('KJV', 'King James Version · 1611 · Public Domain'), f"Translation header and summary ({t['title']!r}, {t['summary']!r})")
-    check((b['title'], b['summary']) == ('Genesis', 'Law'), f"Book header and summary ({b['title']!r}, {b['summary']!r})")
+    check((b['title'], b['summary']) == ('Genesis', 'Law · traditionally Moses'),
+          f"Book header: genre and the copy's author, no date where it gives none ({b['title']!r}, {b['summary']!r})")
     check(c['title'] == 'Genesis 1' and c['summary'].startswith('The creation of Heaven and Earth, of the light,'),
           f"Chapter header: its 1611 summary's first line ({c['title']!r}, {c['summary'][:40]!r})")
     check(['Chapters', '50'] in b['fields'] and ['Testament', 'Old Testament'] in b['fields'], f"Book fields ({b['fields']})")
@@ -930,7 +932,8 @@ def scenario_info(app):
     check('Select a verse' in st['tags'] and 'Select a verse' in st['related'] and 'Select a verse' in st['language'],
           'Tags, Related and Language show their placeholders at the book level')
     check(st['notes'] == 0, 'no verse notes above the verse level')
-    check(st['sections']['book']['summary'] == 'Gospel', f"John is a Gospel ({st['sections']['book']['summary']})")
+    check(st['sections']['book']['summary'] == 'Gospel · c. AD 85–95 · traditionally John the apostle',
+          f"John's header: genre, date, author ({st['sections']['book']['summary']})")
 
     # The chapter number: Chapter, outlined.
     p.click('#reader-pane-a .chapter-title-chapter')
@@ -1141,6 +1144,8 @@ def scenario_info(app):
           f'a long list shows 24 and the rest on request ({count}, {more}, {len(names("person"))})')
     app.navigate(43, 4)
 
+    info_copy(app)
+
     # Split view: the active pane is outlined, and Info describes it.
     p.click('#split-toggle-btn')
     p.wait_for_timeout(300)
@@ -1166,6 +1171,96 @@ def scenario_info(app):
     return FAILURES
 
 
+def copy_state(p, section):
+    """A section's copy from build/context/ (docs/Info_Tab_Spec.md step 4)."""
+    return p.evaluate(f"""(() => {{
+        const slot = document.querySelector('#info-tab details[data-section="{section}"] .info-copy');
+        return slot && {{
+            state: slot.querySelector('.info-review-state')?.textContent ?? null,
+            headings: [...slot.querySelectorAll('.ref-section-heading')].map(el => el.textContent),
+            fields: [...slot.querySelectorAll('.info-fields dt')].map(dt => dt.textContent),
+            lists: Object.fromEntries([...slot.querySelectorAll('.info-prose')].map(block =>
+                [block.querySelector('.ref-section-heading').textContent,
+                 [...block.querySelectorAll('li')].map(li => li.textContent)])),
+        }};
+    }})()""")
+
+
+def info_copy(app):
+    """Step 4: Ember's own translation and book copy, marked Draft until reviewed."""
+    p = app.page
+    wait_copy = lambda section: p.wait_for_selector(
+        f'#info-tab details[data-section="{section}"] .info-review-state', state='attached', timeout=30_000)
+
+    # John: the book's fields, its prose, themes and outline, marked Draft.
+    p.click('#reader-pane-a .chapter-title-book')
+    wait_copy('book')
+    st = copy_state(p, 'book')
+    check(st['state'] == 'Draft · not yet reviewed', f"unreviewed copy is marked Draft ({st['state']!r})")
+    check(st['fields'] == ['Author', 'Date', 'Written to', 'Setting'], f"John: the short facts ({st['fields']})")
+    check(st['headings'] == ['Disputed', 'Purpose', 'Summary', 'Key themes', 'Outline'], f"John: the longer fields, in order ({st['headings']})")
+    check(st['lists']['Outline'][0] == '1The Word made flesh; the first disciples' and st['lists']['Outline'][2] == '13–17The upper room',
+          f"John: the outline, chapters then title ({st['lists']['Outline']})")
+    fields = info_state(p)['sections']['book']['fields']
+    check([label for label, _ in fields][-3:] == ['Testament', 'Genre', 'Chapters'], 'the core.db fields stay, after the copy')
+    # An outline part goes to its first chapter, which is the chapter level.
+    p.click('#info-tab .info-outline-chapters:text-is("13–17")')
+    p.wait_for_timeout(300)
+    st = info_state(p)
+    check(st['sections']['chapter']['title'] == 'John 13' and open_sections(st) == ['chapter'],
+          f"an outline part shows its first chapter ({st['sections']['chapter']['title']}, {open_sections(st)})")
+
+    # Romans has nothing disputed: no Disputed heading, never an empty one.
+    app.navigate(45, 1)
+    p.click('#reader-pane-a .chapter-title-book')
+    wait_copy('book')
+    st = copy_state(p, 'book')
+    check('Disputed' not in st['headings'] and 'Summary' in st['headings'], f"Romans: an empty field is left out ({st['headings']})")
+
+    # A book with no copy yet: the core.db fields alone, the header its genre.
+    app.navigate(2, 1)
+    p.click('#reader-pane-a .chapter-title-book')
+    p.wait_for_timeout(500)
+    st = info_state(p)
+    check(st['sections']['book']['summary'] == 'Law' and copy_state(p, 'book') is not None
+          and p.evaluate("document.querySelector('#info-tab details[data-section=\"book\"] .info-copy').childElementCount") == 0
+          and [label for label, _ in st['sections']['book']['fields']] == ['Testament', 'Genre', 'Chapters'],
+          f"Exodus, no copy yet: the core.db fields alone ({st['sections']['book']['summary']}, {st['sections']['book']['fields']})")
+
+    # The translation (the pane was switched to BSB above): About, Style, Notes for this version.
+    p.click('#info-tab details[data-section="translation"] > summary')
+    wait_copy('translation')
+    st = copy_state(p, 'translation')
+    check(info_state(p)['sections']['translation']['title'] == 'BSB'
+          and st['headings'] == ['About', 'Style', 'Notes for this version'] and st['state'] == 'Draft · not yet reviewed',
+          f"BSB: the translation's copy, marked Draft ({st['headings']}, {st['state']!r})")
+    check(len(st['lists']['Notes for this version']) == 3 and 'verse text only' in st['lists']['Notes for this version'][0],
+          f"BSB: its notes for this version ({st['lists']['Notes for this version']})")
+    # Each translation has its own: switching to the KJV shows the KJV's.
+    p.click('#reader-pane-a .pane-book-btn')
+    p.click('.translation-btn:has-text("KJV")')
+    p.keyboard.press('Escape')
+    wait_copy('translation')
+    p.wait_for_function("""[...document.querySelectorAll('#info-tab details[data-section="translation"] .info-copy li')]
+        .some(li => li.textContent.includes('1769'))""", timeout=10_000)
+    st = copy_state(p, 'translation')
+    check(len(st['lists']['Notes for this version']) == 4, f"KJV: its own notes, the 1769 text among them ({len(st['lists']['Notes for this version'])})")
+
+    # The Draft label opens the manual's note; Show me finds the label.
+    p.click('#info-tab details[data-section="translation"] .info-review-state')
+    wait_guide_rendered(p)
+    heading = p.evaluate("document.getElementById('help-book-and-translation-notes')?.textContent")
+    check(heading == 'Book and translation notes', f"the Draft label opens the guide at its note ({heading!r})")
+    click_map_link(p, 'info-draft')
+    p.click('#help-guide .help-map-show-me')
+    p.wait_for_timeout(150)
+    check(p.evaluate("!!document.querySelector('#info-tab .info-review-state.help-show-me')"), 'Show me for map:info-draft outlines the label')
+    p.wait_for_function("!document.querySelector('#info-tab .help-show-me')", timeout=5_000)
+    p.keyboard.press('Escape')
+    p.wait_for_timeout(200)
+    app.navigate(43, 4)
+
+
 def info_without_context_db(browser):
     """context.db not to be had (offline before its first download): the Chapter
     section leaves people and places out, with no error, and the rest is as usual."""
@@ -1177,7 +1272,8 @@ def info_without_context_db(browser):
     app.navigate(1, 12)
     page.wait_for_timeout(1500)
     st = info_state(page)
-    check(page.evaluate("document.querySelectorAll('#info-tab .info-name, #info-tab .info-summary-text').length") == 0
+    check(page.evaluate("document.querySelectorAll('#info-tab .info-name, #info-tab .info-summary-text, #info-tab .info-review-state').length") == 0
+          and st['sections']['book']['summary'] == 'Law'
           and [label for label, _ in st['sections']['chapter']['fields']] == ['Verses']
           and st['sections']['chapter']['summary'] == '20 verses',
           f"without context.db: no people or places, the rest as usual ({st['sections']['chapter']['fields']})")

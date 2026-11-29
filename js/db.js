@@ -2813,6 +2813,40 @@ export async function getSummaryGlosses() {
     return _summaryGlosses;
 }
 
+// Ember's own copy for the Info tab (build/context/, docs/Info_Tab_Spec.md
+// step 4), or null where none is written yet. JSON columns come back parsed.
+// reviewed is who checked it and when; '' while it's a draft.
+
+// A context.db from before the copy (installed, not yet replaced by the
+// background update) has no such tables: that's no copy, not an error.
+function queryCopy(contextDb, sql, params) {
+    try {
+        return queryOne(contextDb, sql, params);
+    } catch (e) {
+        if (/no such table/.test(e.message)) return null;
+        throw e;
+    }
+}
+
+// { about, style, notes: [text], reviewed }
+export async function getTranslationCopy(abbreviation) {
+    const contextDb = await openReferenceDb(CONTEXT_DB);
+    const row = queryCopy(contextDb,
+        'SELECT about, style, notes, reviewed FROM translation_copy WHERE abbreviation = ?', [abbreviation]);
+    return row && { ...row, notes: JSON.parse(row.notes) };
+}
+
+// { header_date, header_author, author, date, disputed, written_to, setting,
+//   purpose, summary, themes: [text], outline: [[first, last, title]], reviewed }
+export async function getBookCopy(bookId) {
+    const contextDb = await openReferenceDb(CONTEXT_DB);
+    const row = queryCopy(contextDb,
+        `SELECT header_date, header_author, author, date, disputed, written_to, setting,
+                purpose, summary, themes, outline, reviewed
+         FROM book_copy WHERE book = ?`, [bookId]);
+    return row && { ...row, themes: JSON.parse(row.themes), outline: JSON.parse(row.outline) };
+}
+
 export function warnContextUnavailable(e) {
     warnReferenceDbUnavailable(CONTEXT_DB, e);
 }

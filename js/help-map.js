@@ -64,6 +64,8 @@ export const TARGETS = {
     'tab-info':          { label: 'Info tab', section: 'info', anchor: '#reference-tabs', region: 'reference' },
     'info-sections':     { label: 'Translation, Book and Chapter', section: 'info', anchor: '#reference-tabs', region: 'reference',
                            when: 'In the Info tab' },
+    'info-draft':        { label: 'Draft · not yet reviewed', section: 'book-and-translation-notes', anchor: '#reference-tabs', region: 'reference',
+                           when: 'In the Info tab, at the top of an open Translation or Book section that has notes' },
     'summary-label':     { label: '1611 King James Bible (the summary\'s source)', section: 'the-1611-chapter-summaries', anchor: '#reference-tabs', region: 'reference',
                            when: 'In the Info tab, under a chapter\'s summary' },
     'summary-spelling':  { label: 'Spelling modernized / 1611 spelling', section: 'the-1611-chapter-summaries', anchor: '#reference-tabs', region: 'reference',

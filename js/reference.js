@@ -4,7 +4,8 @@ import {
     getBook, parseVerseId, formatReference,
     getChapterVerseCount, getTopicsForVerse, getUserTagsForVerse,
     getNotesForVerse, getCrossReferencesForVerse, getHeadingsForChapter,
-    getChapterNames, getChapterSummary, getSummaryGlosses, warnContextUnavailable
+    getChapterNames, getChapterSummary, getSummaryGlosses, getTranslationCopy, getBookCopy,
+    warnContextUnavailable
 } from './db.js';
 import { openHelpGuide } from './help-guide.js';
 import { navigateTo, showVerse, getCurrentLocation, getActivePaneId, getActivePaneTranslation, getActivePaneTranslationId, getActivePaneTranslationAbbrev } from './reader.js';
@@ -110,6 +111,15 @@ function renderInfoTab({ reopen = false } = {}) {
 function translationSection(translation) {
     const section = infoSection('translation', translation.abbreviation,
         [translation.name, translation.year, translation.license]);
+    const slot = copySlot(section.body);
+    cachedCopy(`translation:${translation.abbreviation}`, () => getTranslationCopy(translation.abbreviation))
+        .then(copy => {
+            if (!copy || !slot.isConnected) return;
+            appendReviewState(slot, copy.reviewed);
+            appendProse(slot, 'About', copy.about);
+            appendProse(slot, 'Style', copy.style);
+            appendList(slot, 'Notes for this version', copy.notes);
+        }).catch(warnContextUnavailable);
     appendFields(section.body, [
         ['Name', translation.name],
         ['Year', translation.year],
@@ -122,12 +132,117 @@ function bookSection(book) {
     const testament = book.testament === 'OT' ? 'Old Testament' : 'New Testament';
     const genre = capitalize(book.genre);
     const section = infoSection('book', book.name, [genre]);
+    const slot = copySlot(section.body);
+    cachedCopy(`book:${book.id}`, () => getBookCopy(book.id)).then(copy => {
+        if (!copy || !slot.isConnected) return;
+        setSectionSummary(section, [genre, copy.header_date, copy.header_author]);
+        appendReviewState(slot, copy.reviewed);
+        appendFields(slot, [
+            ['Author', copy.author],
+            ['Date', copy.date],
+            ['Written to', copy.written_to],
+            ['Setting', copy.setting],
+        ]);
+        appendProse(slot, 'Disputed', copy.disputed);
+        appendProse(slot, 'Purpose', copy.purpose);
+        appendProse(slot, 'Summary', copy.summary);
+        appendList(slot, 'Key themes', copy.themes);
+        appendOutline(slot, book, copy.outline);
+    }).catch(warnContextUnavailable);
     appendFields(section.body, [
         ['Testament', testament],
         ['Genre', genre],
         ['Chapters', book.chapters],
     ]);
     return section.element;
+}
+
+// Ember's own translation and book copy (context.db, from build/context/;
+// docs/Info_Tab_Spec.md step 4). Read asynchronously into a slot at the top of
+// the section, like the chapter summary; a slot the tab has since redrawn over
+// is left alone, and nothing shows where no copy is written yet. Copy no one
+// qualified has checked yet is marked Draft.
+const COPY_HELP_SECTION = 'book-and-translation-notes';
+const copyCache = new Map();   // 'book:43' | 'translation:KJV' → Promise of the row
+
+function cachedCopy(key, load) {
+    if (!copyCache.has(key)) {
+        const row = load();
+        row.catch(() => copyCache.delete(key));
+        copyCache.set(key, row);
+    }
+    return copyCache.get(key);
+}
+
+function copySlot(body) {
+    const slot = document.createElement('div');
+    slot.className = 'info-copy';
+    body.appendChild(slot);
+    return slot;
+}
+
+function appendReviewState(container, reviewed) {
+    const state = document.createElement('button');
+    state.className = 'info-review-state';
+    state.dataset.helpTarget = 'info-draft';
+    state.dataset.reviewed = reviewed ? 'true' : 'false';
+    state.textContent = reviewed ? `Reviewed: ${reviewed}` : 'Draft · not yet reviewed';
+    state.title = 'Who wrote this, and how it is checked';
+    state.addEventListener('click', () => openHelpGuide(COPY_HELP_SECTION));
+    container.appendChild(state);
+}
+
+// A labelled paragraph; nothing for an empty one.
+function appendProse(container, label, text) {
+    if (!text || !text.trim()) return;
+    const block = document.createElement('div');
+    block.className = 'info-prose';
+    block.appendChild(refHeading(label));
+    const paragraph = document.createElement('p');
+    paragraph.textContent = text;
+    block.appendChild(paragraph);
+    container.appendChild(block);
+}
+
+function appendList(container, label, items) {
+    const present = (items || []).filter(item => item && item.trim());
+    if (present.length === 0) return;
+    const block = document.createElement('div');
+    block.className = 'info-prose';
+    block.appendChild(refHeading(label));
+    const list = document.createElement('ul');
+    list.className = 'info-copy-list';
+    for (const text of present) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        list.appendChild(item);
+    }
+    block.appendChild(list);
+    container.appendChild(block);
+}
+
+// The book's outline, each part's chapters a link to its first chapter.
+function appendOutline(container, book, outline) {
+    if (!outline || outline.length === 0) return;
+    const block = document.createElement('div');
+    block.className = 'info-prose';
+    block.appendChild(refHeading('Outline'));
+    const list = document.createElement('ol');
+    list.className = 'info-outline';
+    for (const [first, last, title] of outline) {
+        const item = document.createElement('li');
+        const link = document.createElement('button');
+        link.className = 'info-outline-chapters';
+        link.textContent = first === last ? `${first}` : `${first}–${last}`;
+        link.title = `Go to ${book.name} ${first}`;
+        link.addEventListener('click', () => showVerse(book.id, first));
+        const text = document.createElement('span');
+        text.textContent = title;
+        item.append(link, text);
+        list.appendChild(item);
+    }
+    block.appendChild(list);
+    container.appendChild(block);
 }
 
 function chapterSection(book, chapter, verseId) {
@@ -177,8 +292,7 @@ function appendChapterSummary(section, book, chapter, verseCount) {
     section.body.appendChild(slot);
     chapterSummary(book.id, chapter).then(summary => {
         if (!summary || !slot.isConnected) return;
-        const headerLine = section.element.querySelector('.info-section-summary');
-        if (headerLine) headerLine.textContent = summaryLine(summary.modern);
+        setSectionSummary(section, [summaryLine(summary.modern)]);
         fillChapterSummary(slot, summary, book, chapter, verseCount);
     }).catch(warnContextUnavailable);
 }
@@ -404,6 +518,22 @@ function infoSection(name, title, summaryParts) {
     body.className = 'info-section-body';
     details.append(summary, body);
     return { element: details, body };
+}
+
+// Replaces a section header's one line (empty parts left out), once its copy arrives.
+function setSectionSummary(section, parts) {
+    const line = parts.filter(part => part !== null && part !== undefined && String(part).trim() !== '').join(' · ');
+    let lineEl = section.element.querySelector('.info-section-summary');
+    if (!line) {
+        lineEl?.remove();
+        return;
+    }
+    if (!lineEl) {
+        lineEl = document.createElement('span');
+        lineEl.className = 'info-section-summary';
+        section.element.querySelector('.info-section-header').appendChild(lineEl);
+    }
+    lineEl.textContent = line;
 }
 
 // Label/value rows; a field with no value is left out, never shown as "—".

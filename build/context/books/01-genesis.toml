@@ -1,0 +1,36 @@
+# The Info tab's Book section for Genesis. Draft: see ../README.md.
+book = 1
+name = "Genesis"
+reviewed = ""
+
+header_date = ""
+header_author = "traditionally Moses"
+
+author = "Traditionally Moses, as with the rest of the Law (Genesis to Deuteronomy). The book itself names no author."
+date = "Traditionally the time of Moses: the fifteenth or thirteenth century BC, depending on when the Exodus is dated."
+disputed = """
+Authorship and date are disputed. Jewish and Christian tradition holds that Moses wrote it. Since the nineteenth century many scholars have held that the Law was put together from several earlier sources over centuries, reaching its final form during or after the exile. Others hold to Moses as its author, with later editorial touches such as Genesis 36:31, which looks back on a time “before there reigned any king over the children of Israel”.
+"""
+written_to = "Israel, as the opening of the Law."
+setting = "From the creation to the death of Joseph: Mesopotamia (Ur, Haran), Canaan and Egypt."
+purpose = """
+To tell of beginnings: of the world, of humankind and of sin, and of the family through whom God promised to bless all the families of the earth (12:1–3). It explains how Israel came to be in Egypt, where Exodus begins.
+"""
+summary = """
+Genesis opens with God creating the heavens and the earth and making humankind in his image. Adam and Eve’s disobedience brings sin and death into the world, and violence spreads until the flood; afterwards the nations scatter from Babel. God then calls Abram and promises him a land, descendants and blessing for all nations. The promise passes to Isaac and to Jacob, renamed Israel, whose twelve sons become the fathers of Israel’s tribes. Joseph, sold into Egypt by his brothers, rises to power there and saves his family from famine, and the book ends with Jacob’s family settled in Egypt.
+"""
+themes = [
+  "Creation",
+  "Sin and its spread",
+  "God’s covenant and promises",
+  "Blessing for all nations",
+  "God’s providence: “ye thought evil against me; but God meant it unto good” (50:20)",
+  "The younger chosen over the elder",
+]
+
+outline = [
+  { chapters = "1-11", title = "Beginnings: creation, the fall, the flood, Babel" },
+  { chapters = "12-25", title = "Abraham" },
+  { chapters = "25-36", title = "Isaac, Jacob and Esau" },
+  { chapters = "37-50", title = "Joseph and his brothers" },
+]

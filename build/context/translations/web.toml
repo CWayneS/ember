@@ -1,0 +1,18 @@
+# The Info tab's Translation section for the WEB. Draft: see ../README.md.
+abbreviation = "WEB"
+reviewed = ""
+
+about = """
+The World English Bible is a modern revision of the American Standard Version (1901), made by volunteers led by Michael Paul Johnson from the 1990s, and dedicated to the public domain. The Old Testament is from the Masoretic text (Biblia Hebraica Stuttgartensia); the New Testament from the Greek Majority Text, the reading most Greek manuscripts share.
+"""
+
+style = """
+Modern English, fairly literal, plain enough to read aloud. A readable companion to the older literal translations, still close to the wording of the original.
+"""
+
+notes = [
+  "Ember shows it verse-only, as the Verse-only World English Bible: its section headings, footnotes and speaker labels aren’t in the reading text. Its publisher asks that a changed text not be called the World English Bible. The Info tab lists the headings it does have, under Chapter: the five books of the Psalms, Psalm 119’s Hebrew letters, and the speakers in the Song of Solomon.",
+  "Following the Majority Text, it has no Luke 17:36, Acts 8:37, 15:34 or 24:7, and the closing praise of Romans (Romans 16:25–27 in other translations) stands at Romans 14:24–26.",
+  "The Psalm titles are its own wording, shown above verse 1.",
+  "God’s name (YHWH) is “the LORD”, in capitals.",
+]

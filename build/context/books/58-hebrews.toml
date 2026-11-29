@@ -1,0 +1,38 @@
+# The Info tab's Book section for Hebrews. Draft: see ../README.md.
+book = 58
+name = "Hebrews"
+reviewed = ""
+
+header_date = "c. AD 60–95"
+header_author = "author unknown"
+
+author = "Not named. It was long credited to Paul, as the KJV’s title has it, first in the Eastern church and from the fourth century in the Western; Barnabas and Apollos are among others suggested. Origen (third century) said that who wrote it, God knows."
+date = "Probably before AD 70: it speaks of the priests’ service as still going on (8:4, 10:1–3) and says nothing of the temple’s destruction. Clement of Rome draws on it about AD 96."
+disputed = """
+Its authorship has been disputed since the early church. Few scholars today think Paul wrote it: its Greek and its way of arguing differ from his letters, and the author speaks of having heard the gospel from others (2:3).
+"""
+written_to = "Christians of Jewish background, as its title says, probably one congregation (13:22–24): “They of Italy salute you” (13:24)."
+setting = "Believers who had stood firm under persecution (10:32–34) and were now tempted to drift away and give up their confession."
+purpose = """
+To urge them to hold fast, by showing that Jesus is greater than the angels, than Moses and than the priesthood, and that his one sacrifice fulfils what the old covenant foreshadowed. The author calls it “the word of exhortation” (13:22).
+"""
+summary = """
+Hebrews opens with God speaking in these last days by his Son, the brightness of his glory (1:1–3), greater than the angels (1–2) and than Moses (3). Interwoven with warnings against drifting and unbelief, the heart of the book shows Jesus as a high priest after the order of Melchisedec (5–7), the mediator of a better covenant (8), who by his own blood, offered once, does what the sacrifices of the law could not (9–10). Chapter 11 recalls the faithful from Abel to the prophets; chapter 12 calls the readers to run with patience, looking unto Jesus; chapter 13 closes with practical exhortations and greetings.
+"""
+themes = [
+  "The Son, above all",
+  "Jesus the high priest",
+  "The new covenant",
+  "One sacrifice, once for all",
+  "Faith and endurance",
+  "Warnings against falling away",
+]
+
+outline = [
+  { chapters = "1-2", title = "The Son, greater than the angels" },
+  { chapters = "3-4", title = "Greater than Moses; the rest that remains" },
+  { chapters = "5-7", title = "A high priest after the order of Melchisedec" },
+  { chapters = "8-10", title = "A better covenant, a better sacrifice" },
+  { chapters = "11-12", title = "By faith: the cloud of witnesses, and the race" },
+  { chapters = "13", title = "Closing exhortations and greetings" },
+]

@@ -67,12 +67,25 @@ Second source, the chapter summaries (Item 4):
     moral virtues ..."), with borrowed_from = 10 so the app can say so.
     build/context/1611-glosses.tsv, kept by hand, glosses the hard words.
 
+Third source, the translation and book copy (Item 2, and the spec's step 4):
+    build/context/translations/<abbreviation>.toml and
+    build/context/books/<NN>-<name>.toml, written for Ember and kept as
+    reviewable text (build/context/README.md gives the conventions). Each has a
+    `reviewed` field, '' until someone qualified has checked it; the app marks
+    those "Draft". Not every book need have a file yet: one that hasn't shows
+    the Book section's core.db fields alone. The build checks each file's
+    fields, that it names a real translation or book, and that a book's outline
+    covers every chapter in order.
+
 Tables written:
     context_names     one row per person, people or place
     chapter_names     each name's appearances in a chapter: the form shown,
                       its first verse there, and how many verses
     chapter_summaries each chapter's 1611 summary, as printed and modernized
     summary_glosses   the hard words and their meanings
+    translation_copy  each translation's About, Style and Notes for this version
+    book_copy         each book's author, date, setting, purpose, summary,
+                      themes and outline
     context_meta      source commits, sha256, licence
 
 Rebuilding from unchanged sources with the same SQLite version gives a
@@ -88,12 +101,14 @@ import argparse
 import collections
 import hashlib
 import html
+import json
 import re
 import shutil
 import sqlite3
 import struct
 import subprocess
 import sys
+import tomllib
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -114,6 +129,9 @@ KJV1611_COMMIT = 'c62d87f7945403bcd2df4712ecaa83246ed9930d'  # 2017-10-29
 KJV1611_SHA256 = '487fbcc5d6d990b4268d72b8025e5bda51289a5826d75d120775073a1b51d39f'   # over every chapter file used; see kjv1611_digest()
 SPELLING_LIST = PROJECT_ROOT / 'build' / 'context' / '1611-spelling.tsv'
 GLOSS_LIST = PROJECT_ROOT / 'build' / 'context' / '1611-glosses.tsv'
+TRANSLATION_COPY_DIR = PROJECT_ROOT / 'build' / 'context' / 'translations'
+BOOK_COPY_DIR = PROJECT_ROOT / 'build' / 'context' / 'books'
+TRANSLATION_CATALOG = PROJECT_ROOT / 'data' / 'translations' / 'catalog.json'
 
 MAX_SIZE_BYTES = 3 * 1024 * 1024   # the spec guessed "likely under 1 MB"; the 1611 summaries, kept as printed and modernized, take it near 2 MB
 
@@ -559,6 +577,133 @@ def read_glosses(summary_rows, problems):
     return sorted(rows)
 
 
+# ---- Translation and book copy -----------------------------------------------
+
+TRANSLATION_COPY_FIELDS = {'abbreviation': str, 'reviewed': str, 'about': str, 'style': str, 'notes': list}
+BOOK_COPY_FIELDS = {
+    'book': int, 'name': str, 'reviewed': str, 'header_date': str, 'header_author': str,
+    'author': str, 'date': str, 'disputed': str, 'written_to': str, 'setting': str,
+    'purpose': str, 'summary': str, 'themes': list, 'outline': list,
+}
+OUTLINE_CHAPTERS = re.compile(r'^(\d+)(?:-(\d+))?$')
+
+
+def copy_text(value):
+    """One paragraph: TOML's multi-line strings arrive with their line breaks."""
+    return ' '.join(value.split())
+
+
+def read_copy_file(path, fields, problems):
+    """The file's fields, checked for name and type; None if it can't be read."""
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        problems.append(f'{path.name}: {error}')
+        return None
+    for key in sorted(set(data) - set(fields)):
+        problems.append(f'{path.name}: unknown field {key!r}')
+    for key, kind in fields.items():
+        if not isinstance(data.get(key), kind):
+            problems.append(f'{path.name}: {key!r} is missing or not a {kind.__name__}')
+            return None
+    for key, value in data.items():
+        if key in ('book', 'outline'):
+            continue
+        for text in value if isinstance(value, list) else [value]:
+            if not isinstance(text, str):
+                problems.append(f'{path.name}: {key!r} holds something other than text')
+            else:
+                check_quotes(path, key, text, problems)
+    return data
+
+
+def check_quotes(path, key, text, problems):
+    """Typographic quotes and apostrophes throughout, as in Ember's KJV."""
+    if "'" in text or '"' in text:
+        problems.append(f'{path.name}: straight quote in {key!r}: use ’ “ ” ‘')
+
+
+def read_translation_copy(problems):
+    catalog = {entry['abbreviation']: entry for entry in
+               json.loads(TRANSLATION_CATALOG.read_text(encoding='utf-8'))['translations']}
+    rows = []
+    for path in sorted(TRANSLATION_COPY_DIR.glob('*.toml')):
+        data = read_copy_file(path, TRANSLATION_COPY_FIELDS, problems)
+        if data is None:
+            continue
+        abbreviation = data['abbreviation']
+        if abbreviation not in catalog:
+            problems.append(f'{path.name}: {abbreviation!r} is not in {TRANSLATION_CATALOG.name}')
+            continue
+        if path.name != f'{abbreviation.lower()}.toml':
+            problems.append(f'{path.name}: should be named {abbreviation.lower()}.toml')
+        rows.append((abbreviation, copy_text(data['about']), copy_text(data['style']),
+                     json.dumps([copy_text(note) for note in data['notes']], ensure_ascii=False),
+                     copy_text(data['reviewed'])))
+    missing = sorted(set(catalog) - {row[0] for row in rows})
+    if missing:
+        problems.append(f'translations without copy: {", ".join(missing)}')
+    return sorted(rows)
+
+
+def book_file_name(book, name):
+    return f'{book:02d}-{name.lower().replace(" ", "-")}.toml'
+
+
+def read_outline(path, outline, chapter_count, problems):
+    """[[first chapter, last chapter, title]]: in order, every chapter covered,
+    a part allowed to start in the chapter where the one before ends."""
+    parts = []
+    for part in outline:
+        if not (isinstance(part, dict) and set(part) == {'chapters', 'title'}
+                and isinstance(part['title'], str) and isinstance(part['chapters'], str)):
+            problems.append(f'{path.name}: an outline part needs exactly chapters and title: {part!r}')
+            return []
+        match = OUTLINE_CHAPTERS.match(part['chapters'])
+        if not match:
+            problems.append(f'{path.name}: outline chapters {part["chapters"]!r} isn\'t "N" or "N-M"')
+            return []
+        first = int(match.group(1))
+        last = int(match.group(2) or first)
+        check_quotes(path, 'outline', part['title'], problems)
+        parts.append([first, last, copy_text(part['title'])])
+    if not parts:
+        return []
+    covered = 0
+    for first, last, title in parts:
+        if not (1 <= first <= last <= chapter_count) or first > covered + 1 or first < covered or not title:
+            problems.append(f'{path.name}: outline part {first}-{last} ({title!r}) leaves a gap, overlaps, '
+                            f'or goes outside chapters 1-{chapter_count}')
+            return []
+        covered = last
+    if covered != chapter_count:
+        problems.append(f'{path.name}: the outline ends at chapter {covered} of {chapter_count}')
+        return []
+    return parts
+
+
+def read_book_copy(names_by_id, chapter_counts, problems):
+    rows = []
+    for path in sorted(BOOK_COPY_DIR.glob('*.toml')):
+        data = read_copy_file(path, BOOK_COPY_FIELDS, problems)
+        if data is None:
+            continue
+        book = data['book']
+        if names_by_id.get(book) != data['name']:
+            problems.append(f'{path.name}: book {book} is {names_by_id.get(book)!r} in core.db, not {data["name"]!r}')
+            continue
+        if path.name != book_file_name(book, data['name']):
+            problems.append(f'{path.name}: should be named {book_file_name(book, data["name"])}')
+        outline = read_outline(path, data['outline'], chapter_counts[book], problems)
+        rows.append((book, *(copy_text(data[key]) for key in (
+                        'header_date', 'header_author', 'author', 'date', 'disputed',
+                        'written_to', 'setting', 'purpose', 'summary')),
+                     json.dumps([copy_text(theme) for theme in data['themes']], ensure_ascii=False),
+                     json.dumps(outline, ensure_ascii=False),
+                     copy_text(data['reviewed'])))
+    return sorted(rows)
+
+
 def verse_counts():
     con = sqlite3.connect(f'file:{KJV_DB}?mode=ro', uri=True)
     try:
@@ -605,6 +750,28 @@ CREATE TABLE summary_glosses (
     example  TEXT NOT NULL,             -- a chapter it's used in
     reviewed TEXT NOT NULL              -- who checked it and when; '' while a draft
 );
+CREATE TABLE translation_copy (
+    abbreviation TEXT PRIMARY KEY,      -- as in translations/catalog.json: KJV, Darby
+    about        TEXT NOT NULL,         -- translators, aim, textual basis
+    style        TEXT NOT NULL,         -- formal, literal...; what it's good for in study
+    notes        TEXT NOT NULL,         -- JSON array of strings: "Notes for this version"
+    reviewed     TEXT NOT NULL          -- who checked it and when; '' while a draft
+);
+CREATE TABLE book_copy (
+    book          INTEGER PRIMARY KEY,
+    header_date   TEXT NOT NULL,        -- short, for the folded header: "c. AD 85–95"
+    header_author TEXT NOT NULL,        -- "traditionally John the apostle"
+    author        TEXT NOT NULL,        -- the traditional view where it's disputed
+    date          TEXT NOT NULL,
+    disputed      TEXT NOT NULL,        -- what is disputed about author or date, and why; '' if nothing
+    written_to    TEXT NOT NULL,
+    setting       TEXT NOT NULL,
+    purpose       TEXT NOT NULL,
+    summary       TEXT NOT NULL,
+    themes        TEXT NOT NULL,        -- JSON array of strings
+    outline       TEXT NOT NULL,        -- JSON array of [first chapter, last chapter, title]
+    reviewed      TEXT NOT NULL         -- who checked it and when; '' while a draft
+);
 CREATE TABLE context_meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -612,6 +779,8 @@ CREATE TABLE context_meta (key TEXT PRIMARY KEY, value TEXT);
 def meta_rows():
     """Sources and licences, and deliberately no build date."""
     return sorted([
+        ('copy', 'Translation and book notes written for Ember (build/context/translations, build/context/books). '
+                 'Each is a draft until its reviewed field names who checked it.'),
         ('kjv1611_commit', KJV1611_COMMIT),
         ('sha256:KJV_1611 chapter files', KJV1611_SHA256),
         ('kjv1611_source', 'Chapter summaries from the 1611 King James Bible, transcribed by Lou Burnard '
@@ -624,7 +793,7 @@ def meta_rows():
     ])
 
 
-def write_database(path, name_rows, chapter_rows, summary_rows, gloss_rows):
+def write_database(path, name_rows, chapter_rows, summary_rows, gloss_rows, translation_copy, book_copy):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.unlink(missing_ok=True)
     con = sqlite3.connect(path)
@@ -635,6 +804,8 @@ def write_database(path, name_rows, chapter_rows, summary_rows, gloss_rows):
     con.executemany('INSERT INTO chapter_names VALUES (?, ?, ?, ?, ?, ?)', chapter_rows)
     con.executemany('INSERT INTO chapter_summaries VALUES (?, ?, ?, ?, ?)', summary_rows)
     con.executemany('INSERT INTO summary_glosses VALUES (?, ?, ?, ?)', gloss_rows)
+    con.executemany('INSERT INTO translation_copy VALUES (?, ?, ?, ?, ?)', translation_copy)
+    con.executemany(f'INSERT INTO book_copy VALUES ({", ".join("?" * 13)})', book_copy)
     con.executemany('INSERT INTO context_meta VALUES (?, ?)', meta_rows())
     con.commit()
     con.execute('VACUUM')
@@ -725,7 +896,9 @@ def build(raw_dir, output, ship):
     summary_rows = read_summaries(kjv1611, chapter_files, {name: book for book, name in names_by_id.items()},
                                   counts_by_chapter, read_spelling_list(), problems)
     gloss_rows = read_glosses(summary_rows, problems)
-    write_database(output, name_rows, chapter_rows, summary_rows, gloss_rows)
+    translation_copy = read_translation_copy(problems)
+    book_copy = read_book_copy(names_by_id, chapter_counts, problems)
+    write_database(output, name_rows, chapter_rows, summary_rows, gloss_rows, translation_copy, book_copy)
 
     heading('Counts')
     for label, value in sorted(counts.items()):
@@ -761,6 +934,12 @@ def build(raw_dir, output, ship):
         print(f'{"ok  " if ok else "FAIL"} {names_by_id[book]} {chapter}: "{wanted}"')
         if not ok:
             problems.append(f'{names_by_id[book]} {chapter}: "{wanted}" not in "{modern}"')
+
+    heading('Translation and book copy (build/context/)')
+    for label, rows, total in (('translations', translation_copy, len(translation_copy)), ('books', book_copy, 66)):
+        reviewed = sum(1 for row in rows if row[-1])
+        print(f'  {label}: {len(rows)} of {total} written, {reviewed} reviewed, {len(rows) - reviewed} draft')
+    print('  books written: ' + ', '.join(names_by_id[row[0]] for row in book_copy))
 
     heading('Upstream slips (docs/DATA_QUIRKS.md)')
     for label, value in sorted(slips.items()):

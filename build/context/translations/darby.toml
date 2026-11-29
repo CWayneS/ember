@@ -1,0 +1,17 @@
+# The Info tab's Translation section for Darby. Draft: see ../README.md.
+abbreviation = "Darby"
+reviewed = ""
+
+about = """
+John Nelson Darby (1800–1882), a leader among the early Plymouth Brethren, translated the New Testament into English (1867, revised 1872 and 1884), working from the critical Greek texts of his day. The Old Testament was finished after his death by his associates, drawing on his French and German translations, and the whole was published in 1890.
+"""
+
+style = """
+Literal, and careful with the Greek: its tenses and the article (“the”) are kept where other versions smooth them over. Good for checking how the Greek is put together.
+"""
+
+notes = [
+  "Square brackets mark words Darby added for the English sense: “In [the] beginning was the Word” (John 1:1).",
+  "God’s name (YHWH) is “Jehovah”, and in places Darby keeps the Hebrew “Elohim” (Genesis 2:4).",
+  "This text has no Psalm titles of its own. Ember shows a title made from the Hebrew word glosses (STEPBible’s TAHOT) in their place.",
+]

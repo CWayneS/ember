@@ -106,8 +106,9 @@ ember/
 ├── build/
 │   ├── build_db.py            # Builds core.db's schema, books table, and Nave's Topical Bible topics/topic_verses
 │   │                           # (run before scripts/build_crossrefs.py, which adds cross-references to the same file)
-│   └── context/               # Reviewable lists build_context.py reads: 1611-spelling.tsv (the summaries' spelling
-│                               #   changes, with their evidence) and 1611-glosses.tsv (hard words, kept by hand)
+│   └── context/               # Reviewable text build_context.py reads: 1611-spelling.tsv (the summaries' spelling
+│                               #   changes, with their evidence), 1611-glosses.tsv (hard words, kept by hand), and the
+│                               #   Info tab's translation and book copy, translations/*.toml and books/*.toml (README.md there)
 ├── tests/
 │   ├── verify.py              # Live Playwright verification of the running app — see "Verifying Changes"
 │   └── stress.py              # Longevity stress test measurements — see docs/STRESS_TEST_RESULTS.md
@@ -166,7 +167,8 @@ python scripts/build_lexicon_hebrew.py --ship
 # The Info tab's people, peoples and places, from STEPBible's TIPNR at the same pinned commit as language.db,
 # and the 1611 chapter summaries from lb42/KJV_1611 (pinned, sha256-checked), spelling modernized by
 # build/context/1611-spelling.tsv (from scripts/analysis/kjv1611/derive_spelling.py) and glossed by
-# build/context/1611-glosses.tsv. Builds into data/context-prep/output/; --ship also copies it to data/context.db
+# build/context/1611-glosses.tsv, and the translation and book copy written for Ember in build/context/translations/
+# and build/context/books/. Builds into data/context-prep/output/; --ship also copies it to data/context.db
 # and rewrites the catalogs.
 # The same source always gives a byte-identical file.
 python scripts/build_context.py --ship

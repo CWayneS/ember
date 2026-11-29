@@ -1,6 +1,6 @@
 # Ember Bible Study — Info Tab Spec
 
-**Status:** Draft 2026-11-24. Steps 1–3 built 2026-11-25 (see "Step 1 as built", "Step 2 as built" and "Step 3 as built" below); steps 4–5 not built.
+**Status:** Draft 2026-11-24. Steps 1–3 built 2026-11-25 (see "Step 1 as built", "Step 2 as built" and "Step 3 as built" below). Step 4 begun 2026-11-29: the pipeline, all six translations and six sample books (see "Step 4 as built"); the other 60 books and step 5 to come.
 **Ground rule:** the code wins where it and this spec disagree. "Current state" claims were checked against `js/reference.js`, `js/reader.js`, `index.html` and `data/core.db` on 2026-11-24. Re-check before building.
 
 ---
@@ -191,6 +191,16 @@ Where the code and the table in Item 1 part ways, the code chose:
 - **Verse numbers** become links when they're a verse of the chapter: all 5,300-odd are, except four counts ("40. dayes", "70000", "2300. daies") and three slips (DATA_QUIRKS item 32), listed in the build, which stops if that changes. Lists such as Jeremiah 50's "1. 9.21. 35." link each number.
 - **In the tab:** the summary is Chapter's first field, as a quotation (`<blockquote>`), under it "1611 King James Bible · spelling modernized": the first opens the manual's note ("The 1611 chapter summaries"), the second switches to the 1611 spelling and back, remembered in localStorage (`ember.info.summarySpelling`). The header's one line is the summary without its verse numbers, replacing the verse count once it arrives.
 - **Size:** `context.db` is 1.93 MB; the build's limit is now 3 MB.
+
+### Step 4 as built (2026-11-29, in progress)
+
+- **Scope, as Wayne chose (2026-11-29):** the pipeline and rendering, all six translations, and six sample books of different kinds (Genesis, Psalms, Isaiah, John, Romans, Hebrews), so Wayne can check tone and depth before the other 60 are written.
+- **Files:** one TOML file per translation (`build/context/translations/kjv.toml` …) and per book (`build/context/books/43-john.toml` …), read with Python's own `tomllib`. `build/context/README.md` gives the conventions: plain text, scripture quoted from the KJV, typographic quotes (the build stops on a straight one), and a traditional view plus a plain `disputed` note where author or date is disputed.
+- **Fields:** a translation has `about`, `style` and `notes` (a list: "Notes for this version"). A book has `header_date` and `header_author` (short, for the folded header), `author`, `date`, `disputed`, `written_to`, `setting`, `purpose`, `summary`, `themes` (a list) and `outline` (parts of `chapters` and `title`). Each has `reviewed`, '' until someone checks it. Books without a file show their core.db fields as before.
+- **In context.db:** `translation_copy` (keyed by the catalog's abbreviation) and `book_copy` (by book number); lists as JSON. The build checks every file's fields and types, that it names a real translation or book (and is named for it), that every translation in the catalog has copy, and that a book's outline runs from chapter 1 to the last chapter with no gap or overlap. A part may start in the chapter where the one before ends (Genesis 12–25, 25–36), since links go to a chapter. Still byte-identical on rebuild; 1.97 MB.
+- **In the tab:** the copy fills a slot at the top of Translation and Book, read asynchronously like the chapter summary. "Draft · not yet reviewed" comes first, and opens the manual's "Book and translation notes"; reviewed copy shows "Reviewed: …" instead. Short book facts (Author, Date, Written to, Setting) are a label/value list; Disputed, Purpose and Summary are paragraphs under small headings; themes and translation notes are lists; the outline's chapter numbers go to the part's first chapter (which is the chapter level, so Chapter opens). The core.db fields stay below. Book's header becomes genre · date · author once the copy arrives.
+- **An installed context.db from before step 4** has no copy tables; the queries treat that as no copy, without a warning, until the background update replaces the file.
+- **Facts checked against Ember's own texts** for the translation notes: the KJV prints "Lord" for both YHWH and Adonai (Psalm 110:1) and marks no supplied words; WEB lacks Luke 17:36, Acts 8:37, 15:34 and 24:7 and has Romans 16:25–27 at 14:24–26; YLT and BSB carry Psalm titles in verse 1; KJV, ASV and Darby have none (TAHOT stands in); Darby brackets supplied words and keeps "Elohim" in places; ASV brackets John 7:53–8:11. Everything else in the copy is from general knowledge, which is what the review is for.
 
 ## Out of Scope
 

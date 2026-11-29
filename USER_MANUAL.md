@@ -216,8 +216,8 @@ Info always describes what the reader shows; see below. Tags, Related and Langua
 
 Info answers "what am I reading?" It has [three sections](#info "map:info-sections") for the active pane: **Translation**, **Book** and **Chapter**. Each one's header shows its name and a one-line summary, so the tab is useful with everything folded:
 
-- **Translation**: the abbreviation, its full name, year and license.
-- **Book**: the name and genre; open, its testament and number of chapters.
+- **Translation**: the abbreviation, its full name, year and license; open, a note about it: who made it and from what, its style and what it's good for, and what to know about this version in Ember.
+- **Book**: the name and genre, and when it was written and by whom; open, its author, date, readers and setting, its purpose, a summary, key themes and an outline, then its testament and number of chapters. Click a part of the outline to go to its first chapter. So far only some books have these notes (Genesis, Psalms, Isaiah, John, Romans and Hebrews); the rest show their genre, testament and chapters.
 - **Chapter**: the book and chapter and the first line of its 1611 summary (below); open, the whole summary, the people, peoples and places named in it, its number of verses, any headings, and your notes on the selected verse.
 
 What you've selected in the reader decides which section is open, and folds the other two:
@@ -236,6 +236,14 @@ You can also open or fold any section yourself by clicking its header, and have 
 The summaries and these lists come in a small file Ember downloads soon after it first starts. Until it has, for instance on a first start without a connection, Chapter leaves them out.
 
 The WEB is shown verse-only, so its headings — Psalm 119's Hebrew letters (ALEPH, BETH…), the speakers in the Song of Songs (Beloved, Lover, Friends), and the five books of the Psalms — aren't in the reading text. When the pane shows the WEB, the Info tab lists the chapter's headings and where each falls, such as "BETH — before 119:9".
+
+#### Book and translation notes
+
+The notes on each translation and book are written for Ember, and are drafts: someone qualified still has to check them. Until they have, each is marked [**Draft · not yet reviewed**](#book-and-translation-notes "map:info-draft"); once checked, the mark names who checked it and when. Click the mark to open this note.
+
+Where a book's author or date is disputed, the notes give the traditional view and say plainly what's disputed and why, without taking a side: Genesis says that many scholars see the Law as compiled from earlier sources, Isaiah that many date chapters 40–66 after the exile, and Hebrews that its author is unknown. Quotations of scripture in them are from the KJV.
+
+Corrections reach Ember by itself: the notes come in the same small file as the chapter summaries, which Ember replaces in the background when a new one is published.
 
 #### The 1611 chapter summaries
 
