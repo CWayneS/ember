@@ -108,7 +108,7 @@ ember/
 │   │                           # (run before scripts/build_crossrefs.py, which adds cross-references to the same file)
 │   └── context/               # Reviewable text build_context.py reads: 1611-spelling.tsv (the summaries' spelling
 │                               #   changes, with their evidence), 1611-glosses.tsv (hard words, kept by hand), and the
-│                               #   Info tab's translation and book copy, translations/*.toml and books/*.toml (README.md there)
+│                               #   Info tab's translation and book copy, translations/*.md and books/*.md (README.md there)
 ├── tests/
 │   ├── verify.py              # Live Playwright verification of the running app — see "Verifying Changes"
 │   └── stress.py              # Longevity stress test measurements — see docs/STRESS_TEST_RESULTS.md

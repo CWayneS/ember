@@ -67,15 +67,16 @@ Second source, the chapter summaries (Item 4):
     moral virtues ..."), with borrowed_from = 10 so the app can say so.
     build/context/1611-glosses.tsv, kept by hand, glosses the hard words.
 
-Third source, the translation and book copy (Item 2, and the spec's step 4):
-    build/context/translations/<abbreviation>.toml and
-    build/context/books/<NN>-<name>.toml, written for Ember and kept as
-    reviewable text (build/context/README.md gives the conventions). Each has a
-    `reviewed` field, '' until someone qualified has checked it; the app marks
-    those "Draft". Not every book need have a file yet: one that hasn't shows
-    the Book section's core.db fields alone. The build checks each file's
-    fields, that it names a real translation or book, and that a book's outline
-    covers every chapter in order.
+Third source, the translation and book copy (Items 2 and 5, the spec's step 4):
+    build/context/translations/<abbreviation>.md and
+    build/context/books/<NN>-<name>.md, written for Ember (format in the spec's
+    Item 5 and build/context/README.md). Each has a Reviewed: field, empty until
+    someone qualified has checked it; the app shows "Not yet reviewed" until then.
+    The build stops unless every translation in the catalog and every book has
+    a file of the right shape; every outline covers its book from 1:1 to the last
+    verse with no gap or overlap; every outline and key-passage range is real
+    verses in order; and every quotation followed by its reference ("…" (20:31))
+    is in Ember's KJV.
 
 Tables written:
     context_names     one row per person, people or place
@@ -83,9 +84,10 @@ Tables written:
                       its first verse there, and how many verses
     chapter_summaries each chapter's 1611 summary, as printed and modernized
     summary_glosses   the hard words and their meanings
-    translation_copy  each translation's About, Style and Notes for this version
-    book_copy         each book's author, date, setting, purpose, summary,
-                      themes and outline
+    translation_copy  each translation's name, year, licence, About, Style and
+                      Notes for this version
+    book_copy         each book's genre, author, date, readers, setting, purpose,
+                      summary, outline, themes and key passages
     context_meta      source commits, sha256, licence
 
 Rebuilding from unchanged sources with the same SQLite version gives a
@@ -108,7 +110,6 @@ import sqlite3
 import struct
 import subprocess
 import sys
-import tomllib
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -578,130 +579,242 @@ def read_glosses(summary_rows, problems):
 
 
 # ---- Translation and book copy -----------------------------------------------
+#
+# One Markdown file per entry (docs/Info_Tab_Spec.md, Item 5): a "# " title, then
+# "Field: value" lines up to the first "## ", then "## " sections in a fixed order.
 
-TRANSLATION_COPY_FIELDS = {'abbreviation': str, 'reviewed': str, 'about': str, 'style': str, 'notes': list}
-BOOK_COPY_FIELDS = {
-    'book': int, 'name': str, 'reviewed': str, 'header_date': str, 'header_author': str,
-    'author': str, 'date': str, 'disputed': str, 'written_to': str, 'setting': str,
-    'purpose': str, 'summary': str, 'themes': list, 'outline': list,
-}
-OUTLINE_CHAPTERS = re.compile(r'^(\d+)(?:-(\d+))?$')
+TRANSLATION_FIELDS = ('Name', 'Year', 'License', 'Reviewed')
+TRANSLATION_SECTIONS = ('About', 'Style', 'Notes for this version')
+BOOK_FIELDS = ('Genre', 'Date', 'Author', 'Reviewed')
+BOOK_SECTIONS = ('Author', 'Date', 'Written to', 'Setting', 'Purpose', 'Summary',
+                 'Outline', 'Key themes', 'Key passages')
+# "1:19–12:50", "1:1–18", "21:25" (an en dash between).
+RANGE = re.compile(r'^(\d+):(\d+)(?:–(?:(\d+):)?(\d+))?$')
+OUTLINE_LINE = re.compile(r'^(\S+)\s{2,}(\S.*)$')
+PASSAGE_LINE = re.compile(r'^- (\S+) — (\S.*)$')
+# A quotation followed by its reference: “…” (20:31), “…” (Luke 22:31).
+QUOTATION = re.compile(r'“([^”]{12,})”[,.;]?\s*\((?:((?:[1-3] )?[A-Z][a-z]+(?: of [A-Z][a-z]+)?) )?(\d+):(\d+)')
+# YLT's own quotation marks, shown as printed: `like this'.
+BACKTICK_QUOTE = re.compile(r"`[^`']*'")
 
 
-def copy_text(value):
-    """One paragraph: TOML's multi-line strings arrive with their line breaks."""
-    return ' '.join(value.split())
-
-
-def read_copy_file(path, fields, problems):
-    """The file's fields, checked for name and type; None if it can't be read."""
-    try:
-        data = tomllib.loads(path.read_text(encoding='utf-8'))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
-        problems.append(f'{path.name}: {error}')
+def read_markdown_entry(path, field_names, section_names, problems):
+    """(title, {field: value}, {section: text}), or None if the shape is wrong."""
+    text = path.read_text(encoding='utf-8')
+    if '\r' in text:
+        problems.append(f'{path.name}: Windows line endings')
+    head, *sections = re.split(r'^## ', text, flags=re.M)
+    head_lines = [line for line in head.split('\n') if line.strip()]
+    if not head_lines or not head_lines[0].startswith('# '):
+        problems.append(f'{path.name}: should start with a "# " title line')
         return None
-    for key in sorted(set(data) - set(fields)):
-        problems.append(f'{path.name}: unknown field {key!r}')
-    for key, kind in fields.items():
-        if not isinstance(data.get(key), kind):
-            problems.append(f'{path.name}: {key!r} is missing or not a {kind.__name__}')
+    fields = {}
+    for line in head_lines[1:]:
+        name, separator, value = line.partition(':')
+        if not separator or name not in field_names or name in fields:
+            problems.append(f'{path.name}: unexpected line before the first section: {line!r}')
             return None
-    for key, value in data.items():
-        if key in ('book', 'outline'):
+        fields[name] = value.strip()
+    missing = [name for name in field_names if name not in fields]
+    if missing:
+        problems.append(f'{path.name}: missing {", ".join(missing)}')
+        return None
+    parts = {}
+    for section in sections:
+        name, _, body = section.partition('\n')
+        parts[name.strip()] = body.strip()
+    if tuple(parts) != section_names:
+        problems.append(f'{path.name}: sections {list(parts)}, expected {list(section_names)}')
+        return None
+    for name, value in [*fields.items(), *parts.items()]:
+        if not value and name != 'Reviewed':
+            problems.append(f'{path.name}: {name} is empty')
+        if re.search(r"[\"']", BACKTICK_QUOTE.sub('', value)):
+            problems.append(f'{path.name}: straight quote in {name}: use ’ “ ” ‘')
+    return head_lines[0][2:].strip(), fields, parts
+
+
+def paragraphs(text):
+    """Paragraphs separated by a blank line, each joined onto one line."""
+    return '\n\n'.join(' '.join(block.split()) for block in re.split(r'\n\s*\n', text) if block.strip())
+
+
+def list_items(path, name, text, problems):
+    """"- " items; a line that doesn't start one continues the item before."""
+    items = []
+    for line in text.split('\n'):
+        if line.startswith('- '):
+            items.append(line[2:].strip())
+        elif line.strip() and items:
+            items[-1] += ' ' + line.strip()
+        elif line.strip():
+            problems.append(f'{path.name}: {name} should be a list of "- " items: {line!r}')
+    return items
+
+
+def check_quotations(path, text, own_book, book_ids, verse_text, problems):
+    """Every quotation followed by its reference must be in Ember's KJV, in that
+    chapter or the next (a quotation may run on)."""
+    checked = 0
+    for match in QUOTATION.finditer(text):
+        book = book_ids.get(match.group(2)) if match.group(2) else own_book
+        if book is None:
+            if match.group(2):
+                problems.append(f'{path.name}: no book {match.group(2)!r} for “{match.group(1)[:40]}…”')
             continue
-        for text in value if isinstance(value, list) else [value]:
-            if not isinstance(text, str):
-                problems.append(f'{path.name}: {key!r} holds something other than text')
-            else:
-                check_quotes(path, key, text, problems)
-    return data
+        chapter = int(match.group(3))
+        quoted = quotation_words(match.group(1))
+        context = quotation_words(' '.join(verse_text.get((book, chapter), []) + verse_text.get((book, chapter + 1), [])))
+        if quoted not in context:
+            problems.append(f'{path.name}: “{match.group(1)[:50]}…” isn\'t in the KJV at {chapter}:{match.group(4)}')
+        checked += 1
+    return checked
 
 
-def check_quotes(path, key, text, problems):
-    """Typographic quotes and apostrophes throughout, as in Ember's KJV."""
-    if "'" in text or '"' in text:
-        problems.append(f'{path.name}: straight quote in {key!r}: use ’ “ ” ‘')
+def quotation_words(text):
+    """Words only: case, punctuation and apostrophes ignored."""
+    return ' ' + ' '.join(re.sub(r'[^a-z ]', ' ', re.sub(r'[’\']', '', text.lower())).split()) + ' '
 
 
-def read_translation_copy(problems):
+def read_translation_copy(book_ids, verse_text, problems):
     catalog = {entry['abbreviation']: entry for entry in
                json.loads(TRANSLATION_CATALOG.read_text(encoding='utf-8'))['translations']}
-    rows = []
-    for path in sorted(TRANSLATION_COPY_DIR.glob('*.toml')):
-        data = read_copy_file(path, TRANSLATION_COPY_FIELDS, problems)
-        if data is None:
+    rows, quotations = [], 0
+    for path in sorted(TRANSLATION_COPY_DIR.glob('*.md')):
+        entry = read_markdown_entry(path, TRANSLATION_FIELDS, TRANSLATION_SECTIONS, problems)
+        if entry is None:
             continue
-        abbreviation = data['abbreviation']
+        abbreviation, fields, parts = entry
         if abbreviation not in catalog:
             problems.append(f'{path.name}: {abbreviation!r} is not in {TRANSLATION_CATALOG.name}')
             continue
-        if path.name != f'{abbreviation.lower()}.toml':
-            problems.append(f'{path.name}: should be named {abbreviation.lower()}.toml')
-        rows.append((abbreviation, copy_text(data['about']), copy_text(data['style']),
-                     json.dumps([copy_text(note) for note in data['notes']], ensure_ascii=False),
-                     copy_text(data['reviewed'])))
+        if path.name != f'{abbreviation.lower()}.md':
+            problems.append(f'{path.name}: should be named {abbreviation.lower()}.md')
+        # The name is the catalog's (the WEB's is "Verse-only World English Bible" on purpose).
+        if fields['Name'].replace('’', "'") != catalog[abbreviation]['name']:
+            problems.append(f'{path.name}: Name {fields["Name"]!r} differs from the catalog\'s {catalog[abbreviation]["name"]!r}')
+        for text in parts.values():
+            quotations += check_quotations(path, text, None, book_ids, verse_text, problems)
+        notes = list_items(path, 'Notes for this version', parts['Notes for this version'], problems)
+        rows.append((abbreviation, fields['Name'], fields['Year'], fields['License'],
+                     paragraphs(parts['About']), paragraphs(parts['Style']),
+                     json.dumps(notes, ensure_ascii=False), fields['Reviewed']))
     missing = sorted(set(catalog) - {row[0] for row in rows})
     if missing:
         problems.append(f'translations without copy: {", ".join(missing)}')
-    return sorted(rows)
+    return sorted(rows), quotations
 
 
 def book_file_name(book, name):
-    return f'{book:02d}-{name.lower().replace(" ", "-")}.toml'
+    return f'{book:02d}-{name.lower().replace(" ", "-")}.md'
 
 
-def read_outline(path, outline, chapter_count, problems):
-    """[[first chapter, last chapter, title]]: in order, every chapter covered,
-    a part allowed to start in the chapter where the one before ends."""
-    parts = []
-    for part in outline:
-        if not (isinstance(part, dict) and set(part) == {'chapters', 'title'}
-                and isinstance(part['title'], str) and isinstance(part['chapters'], str)):
-            problems.append(f'{path.name}: an outline part needs exactly chapters and title: {part!r}')
-            return []
-        match = OUTLINE_CHAPTERS.match(part['chapters'])
-        if not match:
-            problems.append(f'{path.name}: outline chapters {part["chapters"]!r} isn\'t "N" or "N-M"')
-            return []
-        first = int(match.group(1))
-        last = int(match.group(2) or first)
-        check_quotes(path, 'outline', part['title'], problems)
-        parts.append([first, last, copy_text(part['title'])])
+def parse_range(path, book, written, last_verse, problems):
+    """'1:19–12:50' → (first verse id, last verse id), checked against the KJV's
+    verses; None if it isn't a range of real verses in order."""
+    match = RANGE.match(written)
+    if not match:
+        problems.append(f'{path.name}: {written!r} isn\'t a range like 1:19–12:50, 1:1–18 or 21:25')
+        return None
+    first_chapter, first_verse = int(match.group(1)), int(match.group(2))
+    last_chapter = int(match.group(3) or first_chapter)
+    final_verse = int(match.group(4) or first_verse)
+    ends = ((first_chapter, first_verse), (last_chapter, final_verse))
+    if any(not 1 <= verse <= last_verse.get((book, chapter), 0) for chapter, verse in ends) or ends[0] > ends[1]:
+        problems.append(f'{path.name}: {written} isn\'t a range of verses in order')
+        return None
+    return tuple(book * 1000000 + chapter * 1000 + verse for chapter, verse in ends)
+
+
+def read_outline(path, book, text, last_verse, problems):
+    """[[written range, first verse id, last verse id, title]], covering the book
+    from 1:1 to its last verse with no gap or overlap; and the prose after it
+    (Song of Solomon's note on its structure), or ''."""
+    parts, note_lines = [], []
+    for line in text.split('\n'):
+        if not line.strip():
+            continue
+        match = OUTLINE_LINE.match(line)
+        if match and RANGE.match(match.group(1)) and not note_lines:
+            verses = parse_range(path, book, match.group(1), last_verse, problems)
+            if verses:
+                parts.append([match.group(1), *verses, match.group(2).strip()])
+        else:
+            note_lines.append(line)
+    chapters = sorted(chapter for (book_id, chapter) in last_verse if book_id == book)
+    expected = book * 1000000 + 1001
+    for written, first, last, _title in parts:
+        if first != expected:
+            problems.append(f'{path.name}: outline part {written} should start at '
+                            f'{expected // 1000 % 1000}:{expected % 1000}')
+        chapter, verse = last // 1000 % 1000, last % 1000
+        expected = last + 1 if verse < last_verse[(book, chapter)] else book * 1000000 + (chapter + 1) * 1000 + 1
+    if parts and expected != book * 1000000 + (chapters[-1] + 1) * 1000 + 1:
+        problems.append(f'{path.name}: the outline stops before the last verse of chapter {chapters[-1]}')
     if not parts:
-        return []
-    covered = 0
-    for first, last, title in parts:
-        if not (1 <= first <= last <= chapter_count) or first > covered + 1 or first < covered or not title:
-            problems.append(f'{path.name}: outline part {first}-{last} ({title!r}) leaves a gap, overlaps, '
-                            f'or goes outside chapters 1-{chapter_count}')
-            return []
-        covered = last
-    if covered != chapter_count:
-        problems.append(f'{path.name}: the outline ends at chapter {covered} of {chapter_count}')
-        return []
-    return parts
+        problems.append(f'{path.name}: no outline')
+    return parts, paragraphs('\n'.join(note_lines))
 
 
-def read_book_copy(names_by_id, chapter_counts, problems):
-    rows = []
-    for path in sorted(BOOK_COPY_DIR.glob('*.toml')):
-        data = read_copy_file(path, BOOK_COPY_FIELDS, problems)
-        if data is None:
+def read_passages(path, book, text, last_verse, problems):
+    """[[written range, first verse id, last verse id, title]]."""
+    passages = []
+    for line in text.split('\n'):
+        if not line.strip():
             continue
-        book = data['book']
-        if names_by_id.get(book) != data['name']:
-            problems.append(f'{path.name}: book {book} is {names_by_id.get(book)!r} in core.db, not {data["name"]!r}')
+        match = PASSAGE_LINE.match(line)
+        if not match:
+            problems.append(f'{path.name}: key passage {line!r} isn\'t "- 3:1–21 — Title"')
             continue
-        if path.name != book_file_name(book, data['name']):
-            problems.append(f'{path.name}: should be named {book_file_name(book, data["name"])}')
-        outline = read_outline(path, data['outline'], chapter_counts[book], problems)
-        rows.append((book, *(copy_text(data[key]) for key in (
-                        'header_date', 'header_author', 'author', 'date', 'disputed',
-                        'written_to', 'setting', 'purpose', 'summary')),
-                     json.dumps([copy_text(theme) for theme in data['themes']], ensure_ascii=False),
-                     json.dumps(outline, ensure_ascii=False),
-                     copy_text(data['reviewed'])))
-    return sorted(rows)
+        verses = parse_range(path, book, match.group(1), last_verse, problems)
+        if verses:
+            passages.append([match.group(1), *verses, match.group(2).strip()])
+    return passages
+
+
+def read_book_copy(names_by_id, last_verse, verse_text, problems):
+    book_ids = {name: book for book, name in names_by_id.items()}
+    rows, quotations = [], 0
+    for path in sorted(BOOK_COPY_DIR.glob('*.md')):
+        entry = read_markdown_entry(path, BOOK_FIELDS, BOOK_SECTIONS, problems)
+        if entry is None:
+            continue
+        name, fields, parts = entry
+        book = book_ids.get(name)
+        if book is None:
+            problems.append(f'{path.name}: no book named {name!r} in core.db')
+            continue
+        if path.name != book_file_name(book, name):
+            problems.append(f'{path.name}: should be named {book_file_name(book, name)}')
+        for text in parts.values():
+            quotations += check_quotations(path, text, book, book_ids, verse_text, problems)
+        outline, outline_note = read_outline(path, book, parts['Outline'], last_verse, problems)
+        themes = [theme.strip() for theme in ' '.join(parts['Key themes'].split()).split(' · ') if theme.strip()]
+        rows.append((book, fields['Genre'], fields['Date'], fields['Author'],
+                     *(paragraphs(parts[key]) for key in ('Author', 'Date', 'Written to', 'Setting', 'Purpose', 'Summary')),
+                     json.dumps(outline, ensure_ascii=False), outline_note,
+                     json.dumps(themes, ensure_ascii=False),
+                     json.dumps(read_passages(path, book, parts['Key passages'], last_verse, problems), ensure_ascii=False),
+                     fields['Reviewed']))
+    missing = sorted(set(names_by_id) - {row[0] for row in rows})
+    if missing:
+        problems.append(f'books without copy: {", ".join(names_by_id[book] for book in missing)}')
+    return sorted(rows), quotations
+
+
+def kjv_text():
+    """(book, chapter) → the KJV's verse texts, for checking quotations; and
+    (book, chapter) → its last verse."""
+    con = sqlite3.connect(f'file:{KJV_DB}?mode=ro', uri=True)
+    try:
+        texts, last = {}, {}
+        for book, chapter, verse, text in con.execute(
+                'SELECT book, chapter, verse, text FROM verses WHERE verse > 0 ORDER BY book, chapter, verse'):
+            texts.setdefault((book, chapter), []).append(text)
+            last[(book, chapter)] = verse
+        return texts, last
+    finally:
+        con.close()
 
 
 def verse_counts():
@@ -752,25 +865,30 @@ CREATE TABLE summary_glosses (
 );
 CREATE TABLE translation_copy (
     abbreviation TEXT PRIMARY KEY,      -- as in translations/catalog.json: KJV, Darby
-    about        TEXT NOT NULL,         -- translators, aim, textual basis
-    style        TEXT NOT NULL,         -- formal, literal...; what it's good for in study
+    name         TEXT NOT NULL,         -- as the catalog has it
+    year         TEXT NOT NULL,         -- as written: "1611 (text: 1769 Oxford edition)"
+    license      TEXT NOT NULL,
+    about        TEXT NOT NULL,         -- paragraphs, separated by a blank line
+    style        TEXT NOT NULL,
     notes        TEXT NOT NULL,         -- JSON array of strings: "Notes for this version"
-    reviewed     TEXT NOT NULL          -- who checked it and when; '' while a draft
+    reviewed     TEXT NOT NULL          -- who checked it and when; '' until someone has
 );
 CREATE TABLE book_copy (
     book          INTEGER PRIMARY KEY,
+    genre         TEXT NOT NULL,        -- the copy's own: "Letter", "Law (Torah)"
     header_date   TEXT NOT NULL,        -- short, for the folded header: "c. AD 85–95"
-    header_author TEXT NOT NULL,        -- "traditionally John the apostle"
-    author        TEXT NOT NULL,        -- the traditional view where it's disputed
+    header_author TEXT NOT NULL,        -- "Traditionally attributed to John the apostle"
+    author        TEXT NOT NULL,        -- paragraphs, including what is disputed
     date          TEXT NOT NULL,
-    disputed      TEXT NOT NULL,        -- what is disputed about author or date, and why; '' if nothing
     written_to    TEXT NOT NULL,
     setting       TEXT NOT NULL,
     purpose       TEXT NOT NULL,
     summary       TEXT NOT NULL,
+    outline       TEXT NOT NULL,        -- JSON [[as written "1:19–12:50", first verse id, last verse id, title]], 1:1 to the end
+    outline_note  TEXT NOT NULL,        -- prose after the outline (Song of Solomon); usually ''
     themes        TEXT NOT NULL,        -- JSON array of strings
-    outline       TEXT NOT NULL,        -- JSON array of [first chapter, last chapter, title]
-    reviewed      TEXT NOT NULL         -- who checked it and when; '' while a draft
+    passages      TEXT NOT NULL,        -- JSON, as outline: the key passages
+    reviewed      TEXT NOT NULL         -- who checked it and when; '' until someone has
 );
 CREATE TABLE context_meta (key TEXT PRIMARY KEY, value TEXT);
 """
@@ -804,8 +922,8 @@ def write_database(path, name_rows, chapter_rows, summary_rows, gloss_rows, tran
     con.executemany('INSERT INTO chapter_names VALUES (?, ?, ?, ?, ?, ?)', chapter_rows)
     con.executemany('INSERT INTO chapter_summaries VALUES (?, ?, ?, ?, ?)', summary_rows)
     con.executemany('INSERT INTO summary_glosses VALUES (?, ?, ?, ?)', gloss_rows)
-    con.executemany('INSERT INTO translation_copy VALUES (?, ?, ?, ?, ?)', translation_copy)
-    con.executemany(f'INSERT INTO book_copy VALUES ({", ".join("?" * 13)})', book_copy)
+    con.executemany(f'INSERT INTO translation_copy VALUES ({", ".join("?" * 8)})', translation_copy)
+    con.executemany(f'INSERT INTO book_copy VALUES ({", ".join("?" * 15)})', book_copy)
     con.executemany('INSERT INTO context_meta VALUES (?, ?)', meta_rows())
     con.commit()
     con.execute('VACUUM')
@@ -896,8 +1014,10 @@ def build(raw_dir, output, ship):
     summary_rows = read_summaries(kjv1611, chapter_files, {name: book for book, name in names_by_id.items()},
                                   counts_by_chapter, read_spelling_list(), problems)
     gloss_rows = read_glosses(summary_rows, problems)
-    translation_copy = read_translation_copy(problems)
-    book_copy = read_book_copy(names_by_id, chapter_counts, problems)
+    verse_text, last_verse = kjv_text()
+    translation_copy, translation_quotations = read_translation_copy(
+        {name: book for book, name in names_by_id.items()}, verse_text, problems)
+    book_copy, book_quotations = read_book_copy(names_by_id, last_verse, verse_text, problems)
     write_database(output, name_rows, chapter_rows, summary_rows, gloss_rows, translation_copy, book_copy)
 
     heading('Counts')
@@ -938,8 +1058,13 @@ def build(raw_dir, output, ship):
     heading('Translation and book copy (build/context/)')
     for label, rows, total in (('translations', translation_copy, len(translation_copy)), ('books', book_copy, 66)):
         reviewed = sum(1 for row in rows if row[-1])
-        print(f'  {label}: {len(rows)} of {total} written, {reviewed} reviewed, {len(rows) - reviewed} draft')
-    print('  books written: ' + ', '.join(names_by_id[row[0]] for row in book_copy))
+        print(f'  {label}: {len(rows)} of {total} written, {reviewed} reviewed, {len(rows) - reviewed} not yet')
+    parts = sum(len(json.loads(row[10])) for row in book_copy)
+    passages = sum(len(json.loads(row[13])) for row in book_copy)
+    print(f'  outlines: {parts} parts, each book covered from 1:1 to its last verse; key passages: {passages}')
+    print(f'  quotations checked against the KJV: {translation_quotations + book_quotations}')
+    if (len(book_copy), parts, passages) < (66, 300, 450):
+        problems.append(f'copy: {len(book_copy)} books, {parts} outline parts, {passages} key passages: fewer than expected')
 
     heading('Upstream slips (docs/DATA_QUIRKS.md)')
     for label, value in sorted(slips.items()):

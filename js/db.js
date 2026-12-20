@@ -2817,34 +2817,37 @@ export async function getSummaryGlosses() {
 // step 4), or null where none is written yet. JSON columns come back parsed.
 // reviewed is who checked it and when; '' while it's a draft.
 
-// A context.db from before the copy (installed, not yet replaced by the
-// background update) has no such tables: that's no copy, not an error.
+// A context.db from before the copy, or from before its present columns
+// (installed, not yet replaced by the background update): no copy, not an error.
 function queryCopy(contextDb, sql, params) {
     try {
         return queryOne(contextDb, sql, params);
     } catch (e) {
-        if (/no such table/.test(e.message)) return null;
+        if (/no such (table|column)/.test(e.message)) return null;
         throw e;
     }
 }
 
-// { about, style, notes: [text], reviewed }
+// { name, year, license, about, style, notes: [text], reviewed }. year is as
+// written ("1611 (text: 1769 Oxford edition)"); prose has paragraphs split by a blank line.
 export async function getTranslationCopy(abbreviation) {
     const contextDb = await openReferenceDb(CONTEXT_DB);
     const row = queryCopy(contextDb,
-        'SELECT about, style, notes, reviewed FROM translation_copy WHERE abbreviation = ?', [abbreviation]);
+        'SELECT name, year, license, about, style, notes, reviewed FROM translation_copy WHERE abbreviation = ?', [abbreviation]);
     return row && { ...row, notes: JSON.parse(row.notes) };
 }
 
-// { header_date, header_author, author, date, disputed, written_to, setting,
-//   purpose, summary, themes: [text], outline: [[first, last, title]], reviewed }
+// { genre, header_date, header_author, author, date, written_to, setting, purpose,
+//   summary, outline, outline_note, themes: [text], passages, reviewed }. outline
+// and passages are [[as written ("1:19–12:50"), first verse id, last verse id, title]].
 export async function getBookCopy(bookId) {
     const contextDb = await openReferenceDb(CONTEXT_DB);
     const row = queryCopy(contextDb,
-        `SELECT header_date, header_author, author, date, disputed, written_to, setting,
-                purpose, summary, themes, outline, reviewed
+        `SELECT genre, header_date, header_author, author, date, written_to, setting,
+                purpose, summary, outline, outline_note, themes, passages, reviewed
          FROM book_copy WHERE book = ?`, [bookId]);
-    return row && { ...row, themes: JSON.parse(row.themes), outline: JSON.parse(row.outline) };
+    return row && { ...row, themes: JSON.parse(row.themes), outline: JSON.parse(row.outline),
+                    passages: JSON.parse(row.passages) };
 }
 
 export function warnContextUnavailable(e) {

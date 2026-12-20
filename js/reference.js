@@ -112,56 +112,62 @@ function translationSection(translation) {
     const section = infoSection('translation', translation.abbreviation,
         [translation.name, translation.year, translation.license]);
     const slot = copySlot(section.body);
+    const fields = document.createElement('div');
+    section.body.appendChild(fields);
+    const showFields = (name, year, license) => {
+        fields.replaceChildren();
+        appendFields(fields, [['Name', name], ['Year', year], ['License', license]]);
+    };
+    showFields(translation.name, translation.year, translation.license);
     cachedCopy(`translation:${translation.abbreviation}`, () => getTranslationCopy(translation.abbreviation))
         .then(copy => {
             if (!copy || !slot.isConnected) return;
+            // The copy's year and license say more ("1611 (text: 1769 Oxford edition)").
+            setSectionSummary(section, [copy.name, copy.year, copy.license]);
+            showFields(copy.name, copy.year, copy.license);
             appendReviewState(slot, copy.reviewed);
             appendProse(slot, 'About', copy.about);
             appendProse(slot, 'Style', copy.style);
             appendList(slot, 'Notes for this version', copy.notes);
         }).catch(warnContextUnavailable);
-    appendFields(section.body, [
-        ['Name', translation.name],
-        ['Year', translation.year],
-        ['License', translation.license],
-    ]);
     return section.element;
 }
 
 function bookSection(book) {
     const testament = book.testament === 'OT' ? 'Old Testament' : 'New Testament';
-    const genre = capitalize(book.genre);
-    const section = infoSection('book', book.name, [genre]);
+    const section = infoSection('book', book.name, [capitalize(book.genre)]);
     const slot = copySlot(section.body);
+    const fields = document.createElement('div');
+    section.body.appendChild(fields);
+    const showFields = (genre) => {
+        fields.replaceChildren();
+        appendFields(fields, [['Testament', testament], ['Genre', genre], ['Chapters', book.chapters]]);
+    };
+    showFields(capitalize(book.genre));
     cachedCopy(`book:${book.id}`, () => getBookCopy(book.id)).then(copy => {
         if (!copy || !slot.isConnected) return;
-        setSectionSummary(section, [genre, copy.header_date, copy.header_author]);
+        // The copy's genre ("Letter", "Law (Torah)") replaces core.db's, in both places.
+        setSectionSummary(section, [copy.genre, copy.header_date, copy.header_author]);
+        showFields(copy.genre);
         appendReviewState(slot, copy.reviewed);
-        appendFields(slot, [
-            ['Author', copy.author],
-            ['Date', copy.date],
-            ['Written to', copy.written_to],
-            ['Setting', copy.setting],
-        ]);
-        appendProse(slot, 'Disputed', copy.disputed);
+        appendProse(slot, 'Author', copy.author);
+        appendProse(slot, 'Date', copy.date);
+        appendProse(slot, 'Written to', copy.written_to);
+        appendProse(slot, 'Setting', copy.setting);
         appendProse(slot, 'Purpose', copy.purpose);
         appendProse(slot, 'Summary', copy.summary);
+        appendRanges(slot, 'Outline', 'info-outline', book, copy.outline, copy.outline_note);
         appendList(slot, 'Key themes', copy.themes);
-        appendOutline(slot, book, copy.outline);
+        appendRanges(slot, 'Key passages', 'info-passages', book, copy.passages);
     }).catch(warnContextUnavailable);
-    appendFields(section.body, [
-        ['Testament', testament],
-        ['Genre', genre],
-        ['Chapters', book.chapters],
-    ]);
     return section.element;
 }
 
 // Ember's own translation and book copy (context.db, from build/context/;
 // docs/Info_Tab_Spec.md step 4). Read asynchronously into a slot at the top of
 // the section, like the chapter summary; a slot the tab has since redrawn over
-// is left alone, and nothing shows where no copy is written yet. Copy no one
-// qualified has checked yet is marked Draft.
+// is left alone, and nothing shows where there is no copy (context.db not to
+// be had yet). Copy no one qualified has checked yet says "Not yet reviewed".
 const COPY_HELP_SECTION = 'book-and-translation-notes';
 const copyCache = new Map();   // 'book:43' | 'translation:KJV' → Promise of the row
 
@@ -186,21 +192,23 @@ function appendReviewState(container, reviewed) {
     state.className = 'info-review-state';
     state.dataset.helpTarget = 'info-draft';
     state.dataset.reviewed = reviewed ? 'true' : 'false';
-    state.textContent = reviewed ? `Reviewed: ${reviewed}` : 'Draft · not yet reviewed';
+    state.textContent = reviewed ? `Reviewed: ${reviewed}` : 'Not yet reviewed';
     state.title = 'Who wrote this, and how it is checked';
     state.addEventListener('click', () => openHelpGuide(COPY_HELP_SECTION));
     container.appendChild(state);
 }
 
-// A labelled paragraph; nothing for an empty one.
+// Labelled paragraphs (split by a blank line); nothing for an empty field.
 function appendProse(container, label, text) {
     if (!text || !text.trim()) return;
     const block = document.createElement('div');
     block.className = 'info-prose';
     block.appendChild(refHeading(label));
-    const paragraph = document.createElement('p');
-    paragraph.textContent = text;
-    block.appendChild(paragraph);
+    for (const piece of text.split(/\n\s*\n/)) {
+        const paragraph = document.createElement('p');
+        paragraph.textContent = piece;
+        block.appendChild(paragraph);
+    }
     container.appendChild(block);
 }
 
@@ -221,27 +229,37 @@ function appendList(container, label, items) {
     container.appendChild(block);
 }
 
-// The book's outline, each part's chapters a link to its first chapter.
-function appendOutline(container, book, outline) {
-    if (!outline || outline.length === 0) return;
+// The outline or the key passages: each range as written ("1:19–12:50") is a
+// link that shows its first verse without selecting it, like a name's link
+// (another chapter is a new chapter on screen, so Chapter opens, as for any
+// navigation). A note after the outline (Song of Solomon) follows it.
+function appendRanges(container, label, className, book, ranges, note = '') {
+    if (!ranges || ranges.length === 0) return;
     const block = document.createElement('div');
     block.className = 'info-prose';
-    block.appendChild(refHeading('Outline'));
+    block.appendChild(refHeading(label));
     const list = document.createElement('ol');
-    list.className = 'info-outline';
-    for (const [first, last, title] of outline) {
+    list.className = `info-ranges ${className}`;
+    for (const [written, firstVerseId, , title] of ranges) {
         const item = document.createElement('li');
         const link = document.createElement('button');
-        link.className = 'info-outline-chapters';
-        link.textContent = first === last ? `${first}` : `${first}–${last}`;
-        link.title = `Go to ${book.name} ${first}`;
-        link.addEventListener('click', () => showVerse(book.id, first));
+        link.className = 'info-range';
+        link.textContent = written;
+        link.title = `${book.name} ${written}`;
+        const chapter = Math.floor(firstVerseId / 1000) % 1000;
+        link.addEventListener('click', () => showVerse(book.id, chapter, firstVerseId));
         const text = document.createElement('span');
         text.textContent = title;
         item.append(link, text);
         list.appendChild(item);
     }
     block.appendChild(list);
+    if (note) {
+        const paragraph = document.createElement('p');
+        paragraph.className = 'info-ranges-note';
+        paragraph.textContent = note;
+        block.appendChild(paragraph);
+    }
     container.appendChild(block);
 }
 

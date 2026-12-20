@@ -1,6 +1,6 @@
 # Ember Bible Study — Info Tab Spec
 
-**Status:** Draft 2026-11-24. Steps 1–3 built 2026-11-25 (see "Step 1 as built", "Step 2 as built" and "Step 3 as built" below). Step 4 begun 2026-11-29: the pipeline, all six translations and six sample books (see "Step 4 as built"); the other 60 books and step 5 to come.
+**Status:** Draft 2026-11-24. Steps 1–3 built 2026-11-25 (see "Step 1 as built", "Step 2 as built" and "Step 3 as built" below). Step 4 built 2026-12-20: all six translations and all 66 books, from Markdown (see "Step 4 as built"); step 5, the review, to come.
 **Ground rule:** the code wins where it and this spec disagree. "Current state" claims were checked against `js/reference.js`, `js/reader.js`, `index.html` and `data/core.db` on 2026-11-24. Re-check before building.
 
 ---
@@ -74,7 +74,7 @@ Fields in the order shown. Any with no content is left out.
 
 **Book**
 - Header: name · genre · date · author
-- Author, date, written to, setting, purpose, summary, key themes, outline (with links to chapters)
+- Author, date, written to, setting, purpose, summary, outline (with links to chapters), key themes, key passages (each a range in the book, linking to it, with a short title)
 - Where authorship or date is disputed: the traditional view, and a plain note that it's disputed
 
 **Chapter**
@@ -130,6 +130,8 @@ Looked at and not used: aruljohn/Bible-kjv-1611 (1611 verse text as JSON, no sum
 A new read-only file, `data/context.db`, built by `scripts/build_context.py` and listed in `data/reference-catalog.json`. That gives it the background download and sha256 update path that `language.db` and `lexicon-hebrew.db` already have, so corrections from review reach installed copies. It's small enough (likely under 1 MB) to download soon after launch rather than on first use.
 
 Hand-written copy (translations, books) lives as reviewable text in `build/context/` (one file per book and translation), built into the db. Each entry has a `reviewed` field: who checked it, and when.
+
+**Format (Wayne, 2026-12-18).** One Markdown file per entry: `build/context/translations/<abbrev>.md` and `build/context/books/<NN>-<book>.md`. A `# ` title line, then `Field: value` lines (translations: Name, Year, License, Reviewed; books: Genre, Date, Author, Reviewed), then `## ` sections in the order of Item 2. Copy is in formal, complete sentences. `Reviewed:` stays empty until someone has checked the entry, and the tab shows "Not yet reviewed" while it is. Outline and key-passage ranges are written without the book name (`1:19–12:50`) and become links at build time.
 
 Where OPFS can't be written, it is online-only, like `language.db`.
 
@@ -192,15 +194,15 @@ Where the code and the table in Item 1 part ways, the code chose:
 - **In the tab:** the summary is Chapter's first field, as a quotation (`<blockquote>`), under it "1611 King James Bible · spelling modernized": the first opens the manual's note ("The 1611 chapter summaries"), the second switches to the 1611 spelling and back, remembered in localStorage (`ember.info.summarySpelling`). The header's one line is the summary without its verse numbers, replacing the verse count once it arrives.
 - **Size:** `context.db` is 1.93 MB; the build's limit is now 3 MB.
 
-### Step 4 as built (2026-11-29, in progress)
+### Step 4 as built (2026-11-29, rebuilt 2026-12-20)
 
-- **Scope, as Wayne chose (2026-11-29):** the pipeline and rendering, all six translations, and six sample books of different kinds (Genesis, Psalms, Isaiah, John, Romans, Hebrews), so Wayne can check tone and depth before the other 60 are written.
-- **Files:** one TOML file per translation (`build/context/translations/kjv.toml` …) and per book (`build/context/books/43-john.toml` …), read with Python's own `tomllib`. `build/context/README.md` gives the conventions: plain text, scripture quoted from the KJV, typographic quotes (the build stops on a straight one), and a traditional view plus a plain `disputed` note where author or date is disputed.
-- **Fields:** a translation has `about`, `style` and `notes` (a list: "Notes for this version"). A book has `header_date` and `header_author` (short, for the folded header), `author`, `date`, `disputed`, `written_to`, `setting`, `purpose`, `summary`, `themes` (a list) and `outline` (parts of `chapters` and `title`). Each has `reviewed`, '' until someone checks it. Books without a file show their core.db fields as before.
-- **In context.db:** `translation_copy` (keyed by the catalog's abbreviation) and `book_copy` (by book number); lists as JSON. The build checks every file's fields and types, that it names a real translation or book (and is named for it), that every translation in the catalog has copy, and that a book's outline runs from chapter 1 to the last chapter with no gap or overlap. A part may start in the chapter where the one before ends (Genesis 12–25, 25–36), since links go to a chapter. Still byte-identical on rebuild; 1.97 MB.
-- **In the tab:** the copy fills a slot at the top of Translation and Book, read asynchronously like the chapter summary. "Draft · not yet reviewed" comes first, and opens the manual's "Book and translation notes"; reviewed copy shows "Reviewed: …" instead. Short book facts (Author, Date, Written to, Setting) are a label/value list; Disputed, Purpose and Summary are paragraphs under small headings; themes and translation notes are lists; the outline's chapter numbers go to the part's first chapter (which is the chapter level, so Chapter opens). The core.db fields stay below. Book's header becomes genre · date · author once the copy arrives.
-- **An installed context.db from before step 4** has no copy tables; the queries treat that as no copy, without a warning, until the background update replaces the file.
-- **Facts checked against Ember's own texts** for the translation notes: the KJV prints "Lord" for both YHWH and Adonai (Psalm 110:1) and marks no supplied words; WEB lacks Luke 17:36, Acts 8:37, 15:34 and 24:7 and has Romans 16:25–27 at 14:24–26; YLT and BSB carry Psalm titles in verse 1; KJV, ASV and Darby have none (TAHOT stands in); Darby brackets supplied words and keeps "Elohim" in places; ASV brackets John 7:53–8:11. Everything else in the copy is from general knowledge, which is what the review is for.
+- **History.** On 2026-11-29 a TOML pipeline was built with six sample books for Wayne to judge tone and depth. Wayne then set the Markdown format above (2026-12-18) and drafted all the copy himself (2026-12-19: six translations, 66 books). The TOML files and the samples are gone; the build reads the Markdown directly, so the `.md` files are what gets edited and reviewed. `build/context/README.md` describes the format for whoever edits them next.
+- **The build checks the copy** and ships nothing if any check fails. It checks that every translation in the catalog and every book has a file with the fields and sections above, in order, and that a translation's Name is the catalog's. Every outline must run from 1:1 to the book's last verse with no gap or overlap (322 parts), every outline and key-passage range must be real verses in order (500 key passages, 10 of them one verse), and every quotation followed by its reference (“…” (20:31), “…” (Luke 22:31)) must be word for word in Ember's KJV, in that chapter or the next (73 quotations). Straight quotes are refused, except YLT's own `like this' marks, which its notes quote as printed.
+- **In context.db:** `translation_copy` (name, year and license as written, about, style, notes) and `book_copy` (genre, the header's date and author, then author, date, written to, setting, purpose, summary as paragraphs, outline, outline note, themes, key passages). Outline and key passages are JSON: each range as written beside its first and last verse ids. The separate `disputed` field of the TOML version is gone: Author and Date now say what is disputed. Still byte-identical on rebuild; 2.22 MB.
+- **In the tab:** "Not yet reviewed" first (the spec's wording; "Reviewed: …" once filled in), which opens the manual's "Book and translation notes". Then the sections in Item 2's order, as paragraphs under small headings. Key themes are a list. The outline and key passages show each range as written beside its title, and each range is a link that shows its first verse without selecting it, like a name's link. A range in another chapter puts that chapter on screen, so Chapter opens. Song of Solomon's line after its outline shows under it. The core.db fields stay below.
+- **Wayne's calls (2026-12-20):** the headers use the copy's own fields: the KJV reads "1611 (text: 1769 Oxford edition)". The copy's genre ("Letter", "Law (Torah)") replaces core.db's in both the header and the body. WEB's Name is Ember's "Verse-only World English Bible", and its About now says Ember takes the headings and footnotes out of eBible.org's edition (it doesn't use a verse-only edition).
+- **An installed context.db from before this** (no copy tables, or the November columns) gives no copy, without a warning, until the background update replaces it.
+- **Checked against Ember's texts before building:** every outline and range, the 73 referenced quotations, BSB's 16 empty verses (Matthew 17:21, Acts 8:37 …), and WEB's Matthew 17:21. Everything else in the copy is for the reviewer.
 
 ## Out of Scope
 
