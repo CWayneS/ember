@@ -1,6 +1,6 @@
 // sw.js — Cache-first service worker for offline support
 
-const CACHE_NAME = 'ember-v45'; // bumped: the map's own target for the summary spelling switch (reference.js, help-map.js, USER_MANUAL.md)
+const CACHE_NAME = 'ember-v47'; // bumped: the Info tab's copy from Markdown, with key passages and verse-range outlines (reference.js, db.js, help-map.js, style.css, USER_MANUAL.md, index.html)
 
 // Files that must be cached on install for the app to work offline.
 // Every ES module app.js reaches, directly or transitively, must be here:

@@ -2813,6 +2813,43 @@ export async function getSummaryGlosses() {
     return _summaryGlosses;
 }
 
+// Ember's own copy for the Info tab (build/context/, docs/Info_Tab_Spec.md
+// step 4), or null where none is written yet. JSON columns come back parsed.
+// reviewed is who checked it and when; '' while it's a draft.
+
+// A context.db from before the copy, or from before its present columns
+// (installed, not yet replaced by the background update): no copy, not an error.
+function queryCopy(contextDb, sql, params) {
+    try {
+        return queryOne(contextDb, sql, params);
+    } catch (e) {
+        if (/no such (table|column)/.test(e.message)) return null;
+        throw e;
+    }
+}
+
+// { name, year, license, about, style, notes: [text], reviewed }. year is as
+// written ("1611 (text: 1769 Oxford edition)"); prose has paragraphs split by a blank line.
+export async function getTranslationCopy(abbreviation) {
+    const contextDb = await openReferenceDb(CONTEXT_DB);
+    const row = queryCopy(contextDb,
+        'SELECT name, year, license, about, style, notes, reviewed FROM translation_copy WHERE abbreviation = ?', [abbreviation]);
+    return row && { ...row, notes: JSON.parse(row.notes) };
+}
+
+// { genre, header_date, header_author, author, date, written_to, setting, purpose,
+//   summary, outline, outline_note, themes: [text], passages, reviewed }. outline
+// and passages are [[as written ("1:19–12:50"), first verse id, last verse id, title]].
+export async function getBookCopy(bookId) {
+    const contextDb = await openReferenceDb(CONTEXT_DB);
+    const row = queryCopy(contextDb,
+        `SELECT genre, header_date, header_author, author, date, written_to, setting,
+                purpose, summary, outline, outline_note, themes, passages, reviewed
+         FROM book_copy WHERE book = ?`, [bookId]);
+    return row && { ...row, themes: JSON.parse(row.themes), outline: JSON.parse(row.outline),
+                    passages: JSON.parse(row.passages) };
+}
+
 export function warnContextUnavailable(e) {
     warnReferenceDbUnavailable(CONTEXT_DB, e);
 }

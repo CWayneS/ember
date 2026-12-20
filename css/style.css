@@ -2538,6 +2538,93 @@ details.info-section[open] > .info-section-header::before {
     color: var(--accent);
 }
 
+/* Ember's translation and book copy in the Info tab (context.db, build/context/) */
+.info-copy:empty { display: none; }
+
+.info-copy {
+    padding-bottom: 4px;
+}
+
+.info-review-state {
+    display: block;
+    margin: 2px 16px 6px 34px;
+    padding: 0;
+    font-family: var(--font-display);
+    font-size: var(--size-xs);
+    color: var(--text-muted);
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+
+.info-review-state[data-reviewed="false"] {
+    font-style: italic;
+}
+
+.info-review-state:hover {
+    color: var(--accent);
+}
+
+.info-prose .ref-section-heading {
+    padding: 8px 16px 2px 34px;
+}
+
+.info-prose p {
+    margin: 0;
+    padding: 0 16px 4px 34px;
+    font-family: var(--font-reading);
+    font-size: var(--size-small);
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+.info-copy-list {
+    margin: 0;
+    padding: 0 16px 4px 50px;
+    font-family: var(--font-reading);
+    font-size: var(--size-small);
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+/* The outline and key passages: ranges in one column, titles beside them */
+.info-ranges {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 8px;
+    align-items: baseline;
+    margin: 0;
+    padding: 0 16px 4px 34px;
+    list-style: none;
+    font-family: var(--font-reading);
+    font-size: var(--size-small);
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+.info-ranges li {
+    display: contents;
+}
+
+.info-range {
+    font: inherit;
+    font-size: var(--size-xs);
+    font-variant-numeric: tabular-nums;
+    justify-self: start;
+    padding: 0 3px;
+    border-radius: 3px;
+    color: var(--accent);
+}
+
+.info-range:hover {
+    background: var(--accent-light);
+}
+
+.info-prose p.info-ranges-note {
+    padding-top: 2px;
+    font-style: italic;
+    color: var(--text-muted);
+}
+
 /* People and places in the Chapter section (context.db) */
 .info-name-list {
     display: flex;
